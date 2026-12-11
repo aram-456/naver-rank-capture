@@ -1,0 +1,48 @@
+# 헤어온 발행글 기록 시트: 발행 30분 ~ 24시간 글의 노출 순위 체크 + 캡처 (매시 17분)
+# Secrets: WEBAPP_URL, WEBAPP_KEY
+name: track
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: track
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 대상 확인
+        id: t
+        run: python -u track.py count
+        env:
+          WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
+          WEBAPP_KEY: ${{ secrets.WEBAPP_KEY }}
+          PYTHONUTF8: "1"
+      - name: Playwright 설치
+        if: steps.t.outputs.n != '0'
+        timeout-minutes: 12
+        run: |
+          pip install -q -r requirements.txt
+          for i in 1 2 3; do timeout 240 python -m playwright install --with-deps chromium > /dev/null && break; echo "설치 재시도 $i"; sleep 10; done
+          python -m playwright install chromium > /dev/null
+      - name: 순위 체크 + 캡처 + 시트 기록
+        if: steps.t.outputs.n != '0'
+        run: python -u track.py
+        env:
+          WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
+          WEBAPP_KEY: ${{ secrets.WEBAPP_KEY }}
+          PYTHONUTF8: "1"
+      - name: 예약 실행 유지 (공개 저장소 60일 비활성 방지)
+        if: always() && github.event_name == 'schedule'
+        run: gh workflow enable track.yml -R ${{ github.repository }} || true
+        env:
+          GH_TOKEN: ${{ github.token }}
