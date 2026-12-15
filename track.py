@@ -1,4 +1,7 @@
-"""헤어온 발행글 기록 시트: 발행 30분 ~ 24시간 글의 네이버 노출 순위 체크 + 캡처 (GitHub Actions, 매시 실행)
+"""발행글 기록 시트(헤어온·강남스마트신경과): 발행(예약) 시각이 지난 글을 24시간 동안 네이버 노출 순위 체크 + 캡처 (GitHub Actions, 30분마다)
+
+- 대상 규칙은 Apps Script targets_()에 있음: B열 일시 기준, F열 무관, 24시간 지나도 한 번도 체크 안 된 글은 누락 보정
+- SHARD/SHARDS 환경변수로 대상을 행 번호 기준으로 나눠 여러 러너가 동시에 체크
 
 - 시트·드라이브 읽기/쓰기는 Apps Script 웹앱(WEBAPP_URL, WEBAPP_KEY)이 처리
 - 통합검색·블로그탭(카페 글은 카페탭) 순위를 확인하고, 노출되면 매번 캡처를 드라이브에 저장
@@ -10,6 +13,8 @@ import base64, datetime, json, os, re, sys, time, urllib.error, urllib.parse, ur
 
 WEBAPP = os.environ.get("WEBAPP_URL", "").strip()
 KEY = os.environ.get("WEBAPP_KEY", "").strip()
+SHARD = int(os.environ.get("SHARD", "0") or 0)
+SHARDS = int(os.environ.get("SHARDS", "1") or 1)
 KST = datetime.timezone(datetime.timedelta(hours=9))
 UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 TAB_SSC = {"블로그": "tab.blog.all", "카페": "tab.cafe.all"}
@@ -23,7 +28,7 @@ def call(data=None, tries=3):
     for i in range(tries):
         try:
             if data is None:
-                req = urllib.request.Request(WEBAPP + "?key=" + urllib.parse.quote(KEY), headers={"User-Agent": "track-bot"})
+                req = urllib.request.Request(WEBAPP + "?key=" + urllib.parse.quote(KEY) + f"&shard={SHARD}&of={SHARDS}", headers={"User-Agent": "track-bot"})
             else:
                 body = json.dumps(dict(data, key=KEY), ensure_ascii=False).encode()
                 req = urllib.request.Request(WEBAPP, data=body, method="POST", headers={"content-type": "application/json", "User-Agent": "track-bot"})
@@ -203,8 +208,10 @@ def main():
         sys.exit("WEBAPP_URL / WEBAPP_KEY 가 필요해요")
     d = call()
     targets = d.get("targets", [])
-    if d.get("closed"):
-        log("24시간 미노출 마감:", ", ".join(str(c["row"]) + "행" for c in d["closed"]))
+    if d.get("issues"):
+        log("확인 필요(체크 제외):", ", ".join(str(c["row"]) + "행 " + c.get("why", "") for c in d["issues"]))
+    if SHARDS > 1:
+        log(f"분할 {SHARD + 1}/{SHARDS}")
     if len(sys.argv) > 1 and sys.argv[1] == "count":
         log(f"대상 {len(targets)}건")
         gh = os.environ.get("GITHUB_OUTPUT")
@@ -241,7 +248,7 @@ def main():
                     ranks.append(f"{'통합' if area == '통합' else '탭'} {rank or '-'}")
                 res["checked"] = int(time.time() * 1000)
                 r = call(res)
-                log(f"- {t['row']}행: {' / '.join(ranks)} -> 캡처 {r.get('saved', 0)}장, 시트 {','.join(r.get('changed', [])) or '변경 없음'}")
+                log(f"- {t['row']}행{' (누락 보정)' if t.get('catchup') else ''}: {' / '.join(ranks)} -> 캡처 {r.get('saved', 0)}장, 시트 {','.join(r.get('changed', [])) or '변경 없음'}")
                 ok += 1
             except Exception as e:
                 err += 1
