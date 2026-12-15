@@ -4,7 +4,7 @@
 - SHARD/SHARDS 환경변수로 대상을 행 번호 기준으로 나눠 여러 러너가 동시에 체크
 
 - 시트·드라이브 읽기/쓰기는 Apps Script 웹앱(WEBAPP_URL, WEBAPP_KEY)이 처리
-- 통합검색·블로그탭(카페 글은 카페탭) 순위를 확인하고, 노출되면 매번 캡처를 드라이브에 저장
+- 통합검색 순위를 확인하고(카페 글만 카페탭도), 노출되면 매번 캡처를 드라이브에 저장. 블로그탭은 2026-12-15부터 추적 안 함
 - 시트에는 가장 좋은 순위일 때만 순위·캡처 링크·확인 일시를 덮어씀 (Apps Script 쪽에서 비교)
 - 순위 계산·캡처 방식은 newkick-viral 체커(check_viral.py)와 같음
 - 공개 저장소이므로 로그에는 키워드·업체명을 남기지 않음 (행 번호와 순위만)
@@ -235,7 +235,8 @@ def main():
             res = {"row": t["row"], "no": t["no"], "kw": safe_name(t["kw"]), "link": t["link"]}
             ranks = []
             try:
-                for area, key in (("통합", "tong"), (tab, "tab")):
+                areas = (("통합", "tong"),) if kind == "blog" else (("통합", "tong"), (tab, "tab"))   # 블로그탭은 추적 안 함 (2026-12-15~)
+                for area, key in areas:
                     rank = s.search(t["kw"], area, kind, no)
                     x = {"rank": rank}
                     if rank:
