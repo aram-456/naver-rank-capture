@@ -1,4 +1,5 @@
-# 헤어온 발행글 기록 시트: 발행 30분 ~ 24시간 글의 노출 순위 체크 + 캡처 (매시 17분)
+# 발행글 기록 시트(헤어온·강남스마트신경과): 발행(예약) 시각이 지난 글 24시간 노출 순위 체크 + 캡처
+# 주 실행: Apps Script 30분 트리거가 workflow_dispatch 호출. 대상을 3개 러너로 나눠 동시에 체크
 # Secrets: WEBAPP_URL, WEBAPP_KEY
 name: track
 on:
@@ -15,6 +16,10 @@ jobs:
   track:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,6 +31,8 @@ jobs:
         env:
           WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
           WEBAPP_KEY: ${{ secrets.WEBAPP_KEY }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "3"
           PYTHONUTF8: "1"
       - name: Playwright 설치
         if: steps.t.outputs.n != '0'
@@ -40,9 +47,11 @@ jobs:
         env:
           WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
           WEBAPP_KEY: ${{ secrets.WEBAPP_KEY }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "3"
           PYTHONUTF8: "1"
       - name: 예약 실행 유지 (공개 저장소 60일 비활성 방지)
-        if: always() && github.event_name == 'schedule'
+        if: always() && github.event_name == 'schedule' && matrix.shard == 0
         run: gh workflow enable track.yml -R ${{ github.repository }} || true
         env:
           GH_TOKEN: ${{ github.token }}
